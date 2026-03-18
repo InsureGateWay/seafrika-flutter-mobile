@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vendor_app/config/theme.dart';
 import 'package:vendor_app/config/routes.dart';
+import 'package:vendor_app/models/store.dart';
 import 'package:vendor_app/models/store_inventory.dart';
+import 'package:vendor_app/models/product.dart';
+import 'package:vendor_app/widgets/product_list_card.dart';
 import 'package:vendor_app/providers/store_inventory_provider.dart';
 import 'package:vendor_app/providers/service_providers.dart';
-import 'package:vendor_app/services/analytics_service.dart';
-import 'package:vendor_app/services/share_service.dart';
-import 'package:vendor_app/widgets/product_card.dart';
+import 'package:vendor_app/providers/business_context_provider.dart';
+import 'package:vendor_app/utils/business_preferences_helper.dart';
 import 'package:vendor_app/widgets/error_view.dart' as error;
 import 'package:vendor_app/widgets/loading_view.dart';
-import 'package:vendor_app/widgets/empty_view.dart' as empty;
 import 'package:vendor_app/services/navigation_service.dart';
-import 'package:vendor_app/models/store.dart';
 import 'package:vendor_app/screens/stores/store_edit_screen.dart';
 
 class InventoryTab extends ConsumerStatefulWidget {
@@ -25,6 +25,8 @@ class InventoryTab extends ConsumerStatefulWidget {
 class _InventoryTabState extends ConsumerState<InventoryTab>
     with TickerProviderStateMixin {
   late AnimationController _fadeController;
+  // Animation is prepared for future transitions; currently not used.
+  // ignore: unused_field
   late Animation<double> _fadeAnimation;
   final TextEditingController _searchController = TextEditingController();
 
@@ -32,12 +34,15 @@ class _InventoryTabState extends ConsumerState<InventoryTab>
   void initState() {
     super.initState();
     _fadeController = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 300));
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeInOut),
+      duration: const Duration(milliseconds: 500),
+      vsync: this,
     );
-    _loadStoresAndProducts();
+    _fadeAnimation = Tween<double>(begin: 0, end: 1).animate(_fadeController);
+
+    // defer loading (and fade) until after first paint
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkBusinessSelectionAndInitialize();
+    });
   }
 
   @override
@@ -47,105 +52,142 @@ class _InventoryTabState extends ConsumerState<InventoryTab>
     super.dispose();
   }
 
-  Future<void> _loadStoresAndProducts() async {
-    print('🔄 [StoreTab] Loading stores and products...');
-    final storeService = ref.read(storeServiceProvider);
-    await storeService.fetchStores();
-    final stores = storeService.stores;
-    print('📦 [StoreTab] Found ${stores.length} stores');
+  Future<void> _checkBusinessSelectionAndInitialize() async {
+    // Wait a moment for providers to initialize
+    await Future.delayed(const Duration(milliseconds: 100));
 
-    if (stores.isNotEmpty) {
-      print('🏪 [StoreTab] Setting selected store to: ${stores.first.id}');
-      ref
-          .read(storeInventoryProvider.notifier)
-          .setSelectedStore(stores.first.id);
-    } else {
-      print('⚠️ [StoreTab] No stores found');
-      // Clear the store inventory when no stores are found
-      ref.read(storeInventoryProvider.notifier).clearInventory();
+    // Check if a business is selected
+    bool hasSelectedBusiness =
+        await BusinessPreferencesHelper.hasSelectedBusiness();
+
+    if (!hasSelectedBusiness) {
+      print('No business selected');
+      // No business selected, route to business list screen
+      if (mounted) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.businessList);
+      }
+
+      return;
     }
 
-    // Always trigger the fade animation regardless of store count
-    print('🎭 [StoreTab] Triggering fade animation');
-    _fadeController.forward();
+    // Get and print the actual business ID
+    final businessId = await BusinessPreferencesHelper.getSelectedBusinessId();
+    print('Business is selected: $businessId');
+
+    // Additional wait to ensure providers are synchronized
+    await Future.delayed(const Duration(milliseconds: 200));
+
+    // Business is selected, proceed with normal initialization
+    _loadStoresAndProducts();
+  }
+
+  Future<void> _loadStoresAndProducts() async {
+    print('🔄 [StoreTab] Loading stores and products...');
+
+    try {
+      final storeService = ref.read(storeServiceProvider);
+      await storeService.fetchStores();
+      final stores = storeService.stores;
+      print('📦 [StoreTab] Found ${stores.length} stores');
+
+      if (stores.isNotEmpty) {
+        print('🏪 [StoreTab] Setting selected store to: ${stores.first.id}');
+        ref
+            .read(storeInventoryProvider.notifier)
+            .setSelectedStore(stores.first.id);
+      } else {
+        print('⚠️ [StoreTab] No stores found');
+        // Clear the store inventory when no stores are found
+        ref.read(storeInventoryProvider.notifier).clearInventory();
+      }
+
+      // Always trigger the fade animation regardless of store count
+      print('🎭 [StoreTab] Triggering fade animation');
+      _fadeController.forward();
+    } catch (e) {
+      print('❌ [StoreTab] Error loading stores: $e');
+      // If there's an error (like no business selected), redirect to business selection
+      if (mounted) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.businessList);
+      }
+    }
   }
 
   Future<void> _deleteInventory(StoreInventory inventory) async {
     try {
       final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.secondary.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.delete_outline,
-                  color: AppTheme.secondary,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                'Delete Inventory',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'Are you sure you want to delete "${inventory.productName}"? This action cannot be undone.',
-            style: TextStyle(
-              color: AppTheme.textSecondary,
-              height: 1.5,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              style: TextButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          context: context,
+          builder: (context) => AlertDialog(
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(20)),
+                title: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.secondary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.delete_outline,
+                        color: AppTheme.secondary,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Delete Inventory',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              child: Text(
-                'Cancel',
-                style: TextStyle(
-                  color: AppTheme.earth,
-                  fontWeight: FontWeight.w500,
+                content: Text(
+                  'Are you sure you want to delete "${inventory.productName}"? This action cannot be undone.',
+                  style: TextStyle(
+                    color: AppTheme.textSecondary,
+                    height: 1.5,
+                  ),
                 ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.secondary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text(
-                'Delete',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      );
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      'Cancel',
+                      style: TextStyle(
+                        color: AppTheme.earth,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.secondary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Delete',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ));
 
       if (confirmed == true) {
         await ref
@@ -388,13 +430,82 @@ class _InventoryTabState extends ConsumerState<InventoryTab>
 
   @override
   Widget build(BuildContext context) {
+    // Watch business context to react to business selection changes
+    final businessContext = ref.watch(businessContextProvider);
     final storeService = ref.watch(storeServiceProvider);
     final stores = storeService.stores;
     final isLoadingStores = storeService.isLoading;
     final state = ref.watch(storeInventoryProvider);
 
     print(
-        '🔄 [StoreTab] Building - isLoading: $isLoadingStores, stores: ${stores.length}, selectedStoreId: ${state.selectedStoreId}');
+        '🔄 [StoreTab] Building - businessId: ${businessContext?.id}, isLoading: $isLoadingStores, stores: ${stores.length}, selectedStoreId: ${state.selectedStoreId}');
+    print(
+        '📊 [StoreTab] Inventory state - isLoading: ${state.isLoading}, error: ${state.error}, filteredItems: ${state.filteredItems.length}');
+
+    // If no business is selected, show a message or redirect
+    if (businessContext == null) {
+      return Scaffold(
+        backgroundColor: AppTheme.backgroundColor,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          title: Text(
+            'My Store',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 20,
+            ),
+          ),
+        ),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.business,
+                size: 64,
+                color: AppTheme.earth.withOpacity(0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No Business Selected',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Please select a business to view stores',
+                style: TextStyle(
+                  fontSize: 16,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context)
+                      .pushReplacementNamed(AppRoutes.businessList);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Select Business'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
@@ -465,330 +576,330 @@ class _InventoryTabState extends ConsumerState<InventoryTab>
       ),
       body: isLoadingStores
           ? Center(child: CircularProgressIndicator(color: AppTheme.primary))
-          : FadeTransition(
-              opacity: _fadeAnimation,
-              child: stores.isEmpty
-                  ? _NoStoreView(onAddStore: () async {
+          : stores.isEmpty
+              ? _NoStoreView(onAddStore: () async {
+                  print('➕ [StoreTab] Opening store creation from empty state');
+                  final created = await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const StoreEditScreen()),
+                  );
+                  if (created == true) {
+                    print(
+                        '✅ [StoreTab] Store created from empty state, refreshing...');
+                    await storeService.fetchStores();
+                    final stores = storeService.stores;
+                    if (stores.isNotEmpty) {
                       print(
-                          '➕ [StoreTab] Opening store creation from empty state');
-                      final created = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const StoreEditScreen()),
-                      );
-                      if (created == true) {
-                        print(
-                            '✅ [StoreTab] Store created from empty state, refreshing...');
-                        await storeService.fetchStores();
-                        final stores = storeService.stores;
-                        if (stores.isNotEmpty) {
-                          print(
-                              '🏪 [StoreTab] Setting selected store to: ${stores.first.id}');
-                          ref
-                              .read(storeInventoryProvider.notifier)
-                              .setSelectedStore(stores.first.id);
-                        }
-                      } else {
-                        print(
-                            '❌ [StoreTab] Store creation cancelled from empty state');
-                      }
-                    })
-                  : CustomScrollView(
-                      slivers: [
-                        // Store Selection Header
-                        SliverToBoxAdapter(
-                          child: Container(
-                            margin: const EdgeInsets.all(16),
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primary.withOpacity(0.04),
-                                  blurRadius: 15,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
+                          '🏪 [StoreTab] Setting selected store to: ${stores.first.id}');
+                      ref
+                          .read(storeInventoryProvider.notifier)
+                          .setSelectedStore(stores.first.id);
+                    }
+                  } else {
+                    print(
+                        '❌ [StoreTab] Store creation cancelled from empty state');
+                  }
+                })
+              : CustomScrollView(
+                  slivers: [
+                    // Store Selection Header
+                    SliverToBoxAdapter(
+                      child: Container(
+                        margin: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.primary.withOpacity(0.04),
+                              blurRadius: 15,
+                              offset: const Offset(0, 2),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            AppTheme.primary.withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Icon(
-                                        Icons.store_outlined,
-                                        color: AppTheme.primary,
-                                        size: 20,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 16, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.whiteSmoke,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          border: Border.all(
-                                            color: AppTheme.earthLight,
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: DropdownButton<Store>(
-                                          isExpanded: true,
-                                          value: stores.firstWhere(
-                                            (s) =>
-                                                s.id == state.selectedStoreId,
-                                            orElse: () => stores.first,
-                                          ),
-                                          underline: const SizedBox.shrink(),
-                                          icon: Icon(
-                                            Icons.keyboard_arrow_down,
-                                            color: AppTheme.earth,
-                                          ),
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w500,
-                                            color: AppTheme.textPrimary,
-                                          ),
-                                          items: stores
-                                              .map((store) =>
-                                                  DropdownMenuItem<Store>(
-                                                    value: store,
-                                                    child: Text(store.name),
-                                                  ))
-                                              .toList(),
-                                          onChanged: (store) {
-                                            if (store != null) {
-                                              print(
-                                                  '🔄 [StoreTab] Store selected: ${store.id}');
-                                              ref
-                                                  .read(storeInventoryProvider
-                                                      .notifier)
-                                                  .setSelectedStore(store.id);
-                                            }
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.accent.withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: IconButton(
-                                        icon: Icon(
-                                          Icons.add_business_outlined,
-                                          color: AppTheme.accent,
-                                          size: 20,
-                                        ),
-                                        tooltip: 'Add Store',
-                                        onPressed: () async {
-                                          print(
-                                              '➕ [StoreTab] Opening store creation from dropdown');
-                                          final created = await Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                                builder: (_) =>
-                                                    const StoreEditScreen()),
-                                          );
-                                          if (created == true) {
-                                            print(
-                                                '✅ [StoreTab] Store created from dropdown, refreshing...');
-                                            await storeService.fetchStores();
-                                            final stores = storeService.stores;
-                                            if (stores.isNotEmpty) {
-                                              print(
-                                                  '🏪 [StoreTab] Setting selected store to: ${stores.first.id}');
-                                              ref
-                                                  .read(storeInventoryProvider
-                                                      .notifier)
-                                                  .setSelectedStore(
-                                                      stores.first.id);
-                                            }
-                                          } else {
-                                            print(
-                                                '❌ [StoreTab] Store creation cancelled from dropdown');
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                          ],
                         ),
-
-                        // Search and Filter Section
-                        SliverToBoxAdapter(
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 16),
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primary.withOpacity(0.04),
-                                  blurRadius: 15,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Column(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
                                 Container(
+                                  padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: AppTheme.whiteSmoke,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: AppTheme.earthLight,
-                                      width: 1,
-                                    ),
+                                    color: AppTheme.primary.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                  child: TextField(
-                                    controller: _searchController,
-                                    decoration: InputDecoration(
-                                      hintText: 'Search inventory...',
-                                      hintStyle: TextStyle(
-                                        color: AppTheme.earth,
-                                        fontWeight: FontWeight.w400,
-                                      ),
-                                      prefixIcon: Icon(
-                                        Icons.search_outlined,
-                                        color: AppTheme.earth,
-                                      ),
-                                      border: InputBorder.none,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 16,
-                                      ),
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                    onChanged: (value) {
-                                      print(
-                                          '🔍 [StoreTab] Search query changed: $value');
-                                      ref
-                                          .read(storeInventoryProvider.notifier)
-                                          .setSearchQuery(value);
-                                    },
+                                  child: Icon(
+                                    Icons.store_outlined,
+                                    color: AppTheme.primary,
+                                    size: 20,
                                   ),
                                 ),
-                                const SizedBox(height: 16),
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    children: [
-                                      _buildCategoryChip('All'),
-                                      _buildCategoryChip('Electronics'),
-                                      _buildCategoryChip('Clothing'),
-                                      _buildCategoryChip('Home'),
-                                      _buildCategoryChip('Beauty'),
-                                      _buildCategoryChip('Sports'),
-                                    ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.whiteSmoke,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: AppTheme.earthLight,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: DropdownButton<Store>(
+                                      isExpanded: true,
+                                      value: stores.firstWhere(
+                                        (s) => s.id == state.selectedStoreId,
+                                        orElse: () => stores.first,
+                                      ),
+                                      underline: const SizedBox.shrink(),
+                                      icon: Icon(
+                                        Icons.keyboard_arrow_down,
+                                        color: AppTheme.earth,
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                      items: stores
+                                          .map((store) =>
+                                              DropdownMenuItem<Store>(
+                                                value: store,
+                                                child: Text(store.name),
+                                              ))
+                                          .toList(),
+                                      onChanged: (store) {
+                                        if (store != null) {
+                                          print(
+                                              '🔄 [StoreTab] Store selected: ${store.id}');
+                                          ref
+                                              .read(storeInventoryProvider
+                                                  .notifier)
+                                              .setSelectedStore(store.id);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.accent.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: IconButton(
+                                    icon: Icon(
+                                      Icons.add_business_outlined,
+                                      color: AppTheme.accent,
+                                      size: 20,
+                                    ),
+                                    tooltip: 'Add Store',
+                                    onPressed: () async {
+                                      print(
+                                          '➕ [StoreTab] Opening store creation from dropdown');
+                                      final created = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) =>
+                                                const StoreEditScreen()),
+                                      );
+                                      if (created == true) {
+                                        print(
+                                            '✅ [StoreTab] Store created from dropdown, refreshing...');
+                                        await storeService.fetchStores();
+                                        final stores = storeService.stores;
+                                        if (stores.isNotEmpty) {
+                                          print(
+                                              '🏪 [StoreTab] Setting selected store to: ${stores.first.id}');
+                                          ref
+                                              .read(storeInventoryProvider
+                                                  .notifier)
+                                              .setSelectedStore(
+                                                  stores.first.id);
+                                        }
+                                      } else {
+                                        print(
+                                            '❌ [StoreTab] Store creation cancelled from dropdown');
+                                      }
+                                    },
                                   ),
                                 ),
                               ],
                             ),
-                          ),
+                          ],
                         ),
+                      ),
+                    ),
 
-                        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-                        // Inventory Content
-                        if (state.isLoading)
-                          const SliverFillRemaining(
-                            child: LoadingView(),
-                          )
-                        else if (state.error != null)
-                          SliverFillRemaining(
-                            child: error.ErrorView(
-                              message: state.error!,
-                              onRetry: () {
-                                print('🔄 [StoreTab] Retrying inventory load');
-                                ref
-                                    .read(storeInventoryProvider.notifier)
-                                    .loadInventory();
-                              },
+                    // Search and Filter Section
+                    SliverToBoxAdapter(
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.primary.withOpacity(0.04),
+                              blurRadius: 15,
+                              offset: const Offset(0, 2),
                             ),
-                          )
-                        else if (state.filteredItems.isEmpty)
-                          SliverFillRemaining(
-                            child: state.selectedStoreId != null
-                                ? _NoInventoryView(
-                                    store: stores.firstWhere(
-                                      (s) => s.id == state.selectedStoreId,
-                                      orElse: () => stores.first,
-                                    ),
-                                    onAddInventory: () {
-                                      print(
-                                          '📦 [StoreTab] Opening inventory list for store: ${state.selectedStoreId}');
-                                      Navigator.pushNamed(
-                                        context,
-                                        AppRoutes.inventoryList,
-                                        arguments: {
-                                          'storeId': state.selectedStoreId
-                                        },
-                                      );
-                                    },
-                                  )
-                                : const SizedBox.shrink(),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                childAspectRatio: 0.75,
-                                crossAxisSpacing: 16,
-                                mainAxisSpacing: 16,
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                color: AppTheme.whiteSmoke,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: AppTheme.earthLight,
+                                  width: 1,
+                                ),
                               ),
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  final inventory = state.filteredItems[index];
-                                  return _StoreInventoryCard(
-                                    inventory: inventory,
-                                    onTap: () {
-                                      print(
-                                          '📦 [StoreTab] Opening inventory detail: ${inventory.inventoryId}');
-                                      NavigationService
-                                          .navigateToInventoryDetail(
-                                              inventory.inventoryId);
-                                    },
-                                    onLongPress: () {
-                                      print(
-                                          '⚙️ [StoreTab] Showing options for inventory: ${inventory.inventoryId}');
-                                      _showInventoryOptions(inventory);
+                              child: TextField(
+                                controller: _searchController,
+                                decoration: InputDecoration(
+                                  hintText: 'Search inventory...',
+                                  hintStyle: TextStyle(
+                                    color: AppTheme.earth,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                  prefixIcon: Icon(
+                                    Icons.search_outlined,
+                                    color: AppTheme.earth,
+                                  ),
+                                  border: InputBorder.none,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 16,
+                                  ),
+                                ),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: AppTheme.textPrimary,
+                                ),
+                                onChanged: (value) {
+                                  print(
+                                      '🔍 [StoreTab] Search query changed: $value');
+                                  ref
+                                      .read(storeInventoryProvider.notifier)
+                                      .setSearchQuery(value);
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _buildCategoryChip('All'),
+                                  _buildCategoryChip('Electronics'),
+                                  _buildCategoryChip('Clothing'),
+                                  _buildCategoryChip('Home'),
+                                  _buildCategoryChip('Beauty'),
+                                  _buildCategoryChip('Sports'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+
+                    // Inventory Content
+                    if (state.isLoading)
+                      const SliverFillRemaining(
+                        child: LoadingView(),
+                      )
+                    else if (state.error != null)
+                      SliverFillRemaining(
+                        child: error.ErrorView(
+                          message: state.error!,
+                          onRetry: () {
+                            print('🔄 [StoreTab] Retrying inventory load');
+                            ref
+                                .read(storeInventoryProvider.notifier)
+                                .loadInventory();
+                          },
+                        ),
+                      )
+                    else if (state.selectedStoreId != null &&
+                        state.filteredItems.isEmpty)
+                      SliverFillRemaining(
+                        child: stores.isNotEmpty
+                            ? _NoInventoryView(
+                                store: stores.firstWhere(
+                                  (s) => s.id == state.selectedStoreId,
+                                  orElse: () => stores.first,
+                                ),
+                                onAddInventory: () {
+                                  print(
+                                      '📦 [StoreTab] Opening inventory list for store: ${state.selectedStoreId}');
+                                  Navigator.pushNamed(
+                                    context,
+                                    AppRoutes.inventoryList,
+                                    arguments: {
+                                      'storeId': state.selectedStoreId
                                     },
                                   );
                                 },
-                                childCount: state.filteredItems.length,
+                              )
+                            : Center(
+                                child: Text(
+                                  'No store data available',
+                                  style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 16,
+                                  ),
+                                ),
                               ),
-                            ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final inventory = state.filteredItems[index];
+                              return _StoreInventoryCard(
+                                inventory: inventory,
+                                onTap: () {
+                                  // Navigate to store inventory detail screen
+                                  print(
+                                      '📦 [StoreTab] Opening store inventory detail: ${inventory.id}');
+                                  Navigator.pushNamed(
+                                    context,
+                                    AppRoutes.inventoryDetail,
+                                    arguments: {
+                                      'businessId': inventory.businessId,
+                                      'storeId': inventory.storeId,
+                                      'inventoryId': inventory.id,
+                                    },
+                                  );
+                                },
+                                onLongPress: () {
+                                  print(
+                                      '⚙️ [StoreTab] Showing options for inventory: ${inventory.id}');
+                                  _showInventoryOptions(inventory);
+                                },
+                              );
+                            },
+                            childCount: state.filteredItems.length,
                           ),
+                        ),
+                      ),
 
-                        // Bottom padding for tab bar
-                        const SliverToBoxAdapter(child: SizedBox(height: 100)),
-                      ],
-                    ),
-            ),
+                    // Bottom padding for tab bar
+                    const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  ],
+                ),
     );
   }
 }
@@ -979,149 +1090,33 @@ class _StoreInventoryCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final storeService = ref.watch(storeServiceProvider);
-    final stores = storeService.stores;
-    final isLoading = storeService.isLoading;
-    return GestureDetector(
+    // Map StoreInventory to Product for display
+    final product = Product(
+      id: inventory.productId,
+      name: inventory.productName,
+      description: inventory.notes ?? '',
+      price: inventory.unitPrice,
+      images: inventory.displayImageUrl != null &&
+              inventory.displayImageUrl!.isNotEmpty
+          ? [inventory.displayImageUrl!]
+          : [],
+      stock: inventory.quantity,
+      minQuantity: inventory.minimumQuantity,
+      rating: 0,
+      reviews: 0,
+      category: inventory.category,
+      tags: [],
+      createdAt: inventory.createdAt,
+      updatedAt: inventory.updatedAt,
+      vendorId: inventory.vendorId,
+      businessId: inventory.businessId,
+      unit: null,
+      displayImageUrl: inventory.displayImageUrl,
+    );
+    return ProductListCard(
+      product: product,
       onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.primary.withOpacity(0.04),
-              blurRadius: 15,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: inventory.displayImageUrl != null &&
-                      inventory.displayImageUrl!.isNotEmpty
-                  ? ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(20),
-                      ),
-                      child: Image.network(
-                        inventory.displayImageUrl!,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: double.infinity,
-                        loadingBuilder: (context, child, loadingProgress) {
-                          if (loadingProgress == null) return child;
-                          return Container(
-                            color: AppTheme.whiteSmoke,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                value: loadingProgress.expectedTotalBytes !=
-                                        null
-                                    ? loadingProgress.cumulativeBytesLoaded /
-                                        loadingProgress.expectedTotalBytes!
-                                    : null,
-                                color: AppTheme.primary,
-                                strokeWidth: 2,
-                              ),
-                            ),
-                          );
-                        },
-                        errorBuilder: (context, error, stackTrace) {
-                          return Container(
-                            decoration: BoxDecoration(
-                              color: AppTheme.whiteSmoke,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(20),
-                              ),
-                            ),
-                            child: Center(
-                              child: Icon(
-                                Icons.broken_image_outlined,
-                                size: 48,
-                                color: AppTheme.primary.withOpacity(0.5),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    )
-                  : Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.whiteSmoke,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(20),
-                        ),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          Icons.inventory_2_outlined,
-                          size: 48,
-                          color: AppTheme.primary.withOpacity(0.5),
-                        ),
-                      ),
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    inventory.productName,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: inventory.quantity <= inventory.minimumQuantity
-                              ? AppTheme.secondary.withOpacity(0.1)
-                              : AppTheme.primary.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${inventory.quantity}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color:
-                                inventory.quantity <= inventory.minimumQuantity
-                                    ? AppTheme.secondary
-                                    : AppTheme.primary,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        'NGN ${inventory.unitPrice.toStringAsFixed(2)}',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      // Optionally, you can add onEdit/onDelete if needed
     );
   }
 }

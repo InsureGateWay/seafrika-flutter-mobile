@@ -3,6 +3,7 @@ import 'package:vendor_app/models/store_inventory.dart';
 import 'package:vendor_app/providers/service_providers.dart' as services;
 import 'package:vendor_app/providers/vendor_id_provider.dart';
 import 'package:vendor_app/services/store_inventory_service.dart';
+import 'package:vendor_app/utils/business_preferences_helper.dart';
 import 'dart:async';
 
 class StoreInventoryState {
@@ -66,49 +67,51 @@ class StoreInventoryNotifier extends StateNotifier<StoreInventoryState> {
       : super(const StoreInventoryState());
 
   Future<void> loadInventory() async {
-  print('[StoreInventoryNotifier] Called loadInventory');
+    print('[StoreInventoryNotifier] Called loadInventory');
 
-  if (state.selectedStoreId == null) {
-    print('[StoreInventoryNotifier] No store selected — skipping inventory load.');
-    state = state.copyWith(
-      isLoading: false,
-      error: null,
-      items: [],
-    );
-    return;
+    if (state.selectedStoreId == null) {
+      print(
+          '[StoreInventoryNotifier] No store selected — skipping inventory load.');
+      state = state.copyWith(
+        isLoading: false,
+        error: null,
+        items: [],
+      );
+      return;
+    }
+
+    print(
+        '[StoreInventoryNotifier] Loading inventory for storeId: ${state.selectedStoreId}, vendorId: $_vendorId');
+    state = state.copyWith(isLoading: true, error: null);
+
+    try {
+      final snapshot = await _service.getStoreInventory(
+        businessId: _vendorId, // Using vendorId as businessId for now
+        storeId: state.selectedStoreId!,
+        searchQuery: state.searchQuery,
+      );
+
+      final items = snapshot.docs
+          .map((doc) => StoreInventory.fromFirestore(doc))
+          .toList();
+
+      print(
+          '[StoreInventoryNotifier] Inventory loaded successfully: ${items.length} items found');
+
+      state = state.copyWith(
+        items: items,
+        isLoading: false,
+        error: null,
+      );
+    } catch (error) {
+      print('[StoreInventoryNotifier] Error loading inventory: $error');
+
+      state = state.copyWith(
+        isLoading: false,
+        error: error.toString(),
+      );
+    }
   }
-
-  print('[StoreInventoryNotifier] Loading inventory for storeId: ${state.selectedStoreId}, vendorId: $_vendorId');
-  state = state.copyWith(isLoading: true, error: null);
-
-  try {
-    final snapshot = await _service.getStoreInventory(
-      vendorId: _vendorId,
-      storeId: state.selectedStoreId!,
-      searchQuery: state.searchQuery,
-    );
-
-    final items = snapshot.docs
-        .map((doc) => StoreInventory.fromFirestore(doc))
-        .toList();
-
-    print('[StoreInventoryNotifier] Inventory loaded successfully: ${items.length} items found');
-
-    state = state.copyWith(
-      items: items,
-      isLoading: false,
-      error: null,
-    );
-  } catch (error) {
-    print('[StoreInventoryNotifier] Error loading inventory: $error');
-
-    state = state.copyWith(
-      isLoading: false,
-      error: error.toString(),
-    );
-  }
-}
-
 
   void setSearchQuery(String query) {
     state = state.copyWith(searchQuery: query);
@@ -132,8 +135,6 @@ class StoreInventoryNotifier extends StateNotifier<StoreInventoryState> {
   Future<void> deleteInventory(String inventoryId) async {
     try {
       await _service.deleteStoreInventory(
-        vendorId: _vendorId,
-        storeId: state.selectedStoreId!,
         inventoryId: inventoryId,
       );
       await loadInventory();
@@ -151,19 +152,27 @@ class StoreInventoryNotifier extends StateNotifier<StoreInventoryState> {
     required double unitPrice,
     String? location,
     String? notes,
+    String? displayImageUrl,
   }) async {
     try {
+      final businessId =
+          await BusinessPreferencesHelper.getSelectedBusinessId();
+      final businessName =
+          await BusinessPreferencesHelper.getSelectedBusinessName();
       await _service.createStoreInventory(
+        businessId: businessId!,
+        businessName: businessName!,
         vendorId: _vendorId,
         storeId: state.selectedStoreId!,
         productId: productId,
-        inventoryId: inventoryId,
+        businessInventoryId: inventoryId,
         productName: productName,
         quantity: quantity,
         minimumQuantity: minimumQuantity,
         unitPrice: unitPrice,
         location: location,
         notes: notes,
+        displayImageUrl: displayImageUrl,
       );
       await loadInventory();
     } catch (e) {
@@ -177,8 +186,6 @@ class StoreInventoryNotifier extends StateNotifier<StoreInventoryState> {
   }) async {
     try {
       await _service.updateStoreInventory(
-        vendorId: _vendorId,
-        storeId: state.selectedStoreId!,
         inventoryId: inventoryId,
         data: data,
       );

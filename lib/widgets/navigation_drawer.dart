@@ -109,9 +109,11 @@ class NavigationDrawer extends ConsumerWidget {
                   const SizedBox(height: 12),
                   // Business selection
                   GestureDetector(
-                    onTap: () => NavigationService.navigateTo(AppRoutes.businessOnboarding),
+                    onTap: () => NavigationService.navigateTo(
+                        AppRoutes.businessOnboarding),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(16),
@@ -128,7 +130,10 @@ class NavigationDrawer extends ConsumerWidget {
                           Flexible(
                             child: Text(
                               selectedBusiness?.name ?? 'Select Business',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -162,15 +167,21 @@ class NavigationDrawer extends ConsumerWidget {
             isSelected: currentRoute == AppRoutes.businessList,
           ),
           // Business Management Section
-      
-          
-          const Divider(),
           _buildDrawerItem(
-            icon: Icons.inventory,
-            title: 'Inventory',
-            onTap: () => NavigationService.navigateToInventory(),
-            isSelected: currentRoute == Routes.inventory,
+            icon: Icons.inventory_2,
+            title: 'Products',
+            onTap: () => NavigationService.navigateTo(AppRoutes.productList),
+            isSelected: currentRoute == AppRoutes.productList,
           ),
+          _buildDrawerItem(
+            icon: Icons.room_service,
+            title: 'Services',
+            onTap: () => NavigationService.navigateTo(AppRoutes.serviceList),
+            isSelected: currentRoute == AppRoutes.serviceList,
+          ),
+
+          const Divider(),
+
           _buildDrawerItem(
             icon: Icons.shopping_cart,
             title: 'Orders',
@@ -184,6 +195,27 @@ class NavigationDrawer extends ConsumerWidget {
             isSelected: currentRoute == Routes.customers,
           ),
           _buildDrawerItem(
+            icon: Icons.message,
+            title: 'Messages',
+            onTap: () {
+              Navigator.of(context).pop(); // Close drawer first
+              NavigationService.navigateToMessages();
+            },
+            isSelected: currentRoute == AppRoutes.messages,
+          ),
+          _buildDrawerItem(
+            icon: Icons.add_shopping_cart,
+            title: 'Create Order',
+            onTap: () => NavigationService.navigateToCreateOrder(),
+            isSelected: currentRoute == AppRoutes.createOrder,
+          ),
+          _buildDrawerItem(
+            icon: Icons.assignment,
+            title: 'Order Management',
+            onTap: () => NavigationService.navigateToOrderManagement(),
+            isSelected: currentRoute == AppRoutes.orderManagement,
+          ),
+          _buildDrawerItem(
             icon: Icons.local_shipping,
             title: 'Delivery',
             onTap: () => NavigationService.navigateToDelivery(),
@@ -195,7 +227,16 @@ class NavigationDrawer extends ConsumerWidget {
             onTap: () => NavigationService.navigateToAnalytics(),
             isSelected: currentRoute == Routes.analytics,
           ),
-         
+          _buildDrawerItem(
+            icon: Icons.share,
+            title: 'Social Media Integration',
+            onTap: () {
+              Navigator.of(context).pop(); // Close drawer first
+              Navigator.of(context).pushNamed('/meta-integration');
+            },
+            isSelected: currentRoute == '/meta-integration',
+          ),
+
           _buildDrawerItem(
             icon: Icons.shopping_bag,
             title: 'Purchase Orders',

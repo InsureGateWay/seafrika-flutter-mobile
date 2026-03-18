@@ -16,7 +16,8 @@ dependencies:
   image_picker: ^1.0.4
   shared_preferences: ^2.2.1
   http: ^1.1.0
-  url_launcher: ^6.1.14
+  url_launcher: ^6.3.0 
+  flutter_web_auth_2: ^4.0.0
   share_plus: ^11.0.0
   path_provider: ^2.1.1
   permission_handler: ^12.0.0+1
@@ -24,17 +25,23 @@ dependencies:
   flutter_svg: ^2.0.7
   shimmer: ^3.0.0
   timezone: ^0.10.1
-  video_player: ^2.8.2
+  video_player: ^2.10.0
+  video_thumbnail: ^0.5.3
   flutter_secure_storage: ^9.2.4
   path: ^1.8.3
   dotted_border: ^2.0.0
   photo_manager: ^3.0.0
-  wechat_assets_picker: ^8.6.2
-  image_cropper: ^5.0.1
+  wechat_assets_picker: ^9.2.1
+  image_cropper: ^9.1.0
   image: ^4.1.7
   flutter_riverpod: ^2.4.9
   riverpod_annotation: ^2.3.3
   connectivity_plus: ^5.0.2
+  crypto: ^3.0.3
+  
+  # ✅ Attachment handling
+  file_picker: ^8.1.2
+  geolocator: ^13.0.1
 
   # ✅ Firebase: aligned versions
   firebase_core: ^3.10.0
@@ -56,6 +63,14 @@ dependencies:
   dio: ^5.8.0+1
   password_strength_checker: ^1.2.4
   password_strength_indicator_plus: ^0.0.1
+  flutter_image_compress: ^2.4.0
+  
+  # ✅ PDF Generation
+  pdf: ^3.10.7
+  printing: ^5.12.0
+  
+  # ✅ Task #18: AI-powered smart reply
+  google_mlkit_smart_reply: ^0.13.0
 
 dependency_overrides:
   firebase_auth_platform_interface: ^7.1.0

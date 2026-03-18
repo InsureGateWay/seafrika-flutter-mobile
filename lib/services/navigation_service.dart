@@ -88,7 +88,7 @@ class NavigationService {
 
   // Order Management Navigation Methods
   static Future<dynamic> navigateToOrderList() {
-    return navigateTo(AppRoutes.orderList);
+    return navigateTo(AppRoutes.orders);
   }
 
   static Future<dynamic> navigateToOrderDetail(String orderId) {
@@ -134,6 +134,57 @@ class NavigationService {
   static Future<dynamic> navigateToIntegrationSettings(String integrationId) {
     return navigateTo(AppRoutes.integrationSettings,
         arguments: {'integrationId': integrationId});
+  }
+
+  static Future<dynamic> navigateToFacebookInsights() {
+    return navigateTo(AppRoutes.facebookInsights);
+  }
+
+  static Future<dynamic> navigateToFacebookPosts(String integrationId) {
+    return navigateTo(AppRoutes.facebookPosts,
+        arguments: {'integrationId': integrationId});
+  }
+
+  static Future<dynamic> navigateToFacebookMessages(String integrationId) {
+    return navigateTo(AppRoutes.facebookPosts,
+        arguments: {'integrationId': integrationId, 'initialTab': 2});
+  }
+
+  static Future<dynamic> navigateToMessages(
+      {String? platform, String? integrationId}) {
+    return navigateTo(AppRoutes.messages, arguments: {
+      if (platform != null) 'platform': platform,
+      if (integrationId != null) 'integrationId': integrationId,
+    });
+  }
+
+  static Future<dynamic> navigateToIntegrationDashboard(
+      String integrationId, String platformName) {
+    // Route to specific platform integration screens based on platform
+    debugPrint('Navigating to $platformName integration');
+    switch (platformName.toLowerCase()) {
+      case 'instagram business':
+        return navigateTo(AppRoutes.instagramIntegration,
+            arguments: {'integrationId': integrationId});
+      case 'whatsapp':
+        return navigateTo(AppRoutes.whatsappIntegration,
+            arguments: {'integrationId': integrationId});
+      case 'tiktok':
+        return navigateTo(AppRoutes.tiktokIntegration,
+            arguments: {'integrationId': integrationId});
+      case 'messenger':
+        return navigateTo(AppRoutes.messengerIntegration,
+            arguments: {'integrationId': integrationId});
+      case 'youtube':
+        return navigateTo(AppRoutes.youTubeIntegration,
+            arguments: {'integrationId': integrationId});
+      case 'facebook pages':
+        return navigateTo(AppRoutes.facebookPagesIntegration,
+            arguments: {'integrationId': integrationId});
+      // For platforms without specific screens, navigate to integration settings
+      default:
+        return navigateToIntegrationSettings(integrationId);
+    }
   }
 
   // Profile and Settings Navigation Methods
@@ -289,6 +340,15 @@ class NavigationService {
     return navigateTo(AppRoutes.customerAnalytics);
   }
 
+  // Order Management Navigation Methods
+  static Future<dynamic> navigateToCreateOrder() {
+    return navigateTo(AppRoutes.createOrder);
+  }
+
+  static Future<dynamic> navigateToOrderManagement() {
+    return navigateTo(AppRoutes.orderManagement);
+  }
+
   // Inventory Management Navigation Methods
   static Future<dynamic> navigateToInventoryDashboard() {
     return navigateTo(AppRoutes.inventoryDashboard);
@@ -298,8 +358,8 @@ class NavigationService {
     return navigateTo(AppRoutes.inventoryList);
   }
 
-  static Future<dynamic> navigateToCreateInventory() {
-    return navigateTo(AppRoutes.createInventory);
+  static Future<dynamic> navigateToCreateInventory({Object? arguments}) {
+    return navigateTo(AppRoutes.createInventory, arguments: arguments);
   }
 
   static Future<dynamic> navigateToEditInventory(String inventoryId) {
@@ -310,6 +370,16 @@ class NavigationService {
   static Future<dynamic> navigateToInventoryDetail(String inventoryId) {
     return navigateTo(AppRoutes.inventoryDetail,
         arguments: {'inventoryId': inventoryId});
+  }
+
+  static Future<dynamic> navigateToBusinessInventoryDetail(
+      String businessInventoryId) {
+    return navigateTo(AppRoutes.businessInventoryDetail,
+        arguments: {'businessInventoryId': businessInventoryId});
+  }
+
+  static Future<dynamic> navigateToBusinessInventoryManagement() {
+    return navigateTo(AppRoutes.businessInventoryManagement);
   }
 
   // Notifications Navigation Methods

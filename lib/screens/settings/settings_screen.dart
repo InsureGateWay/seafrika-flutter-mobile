@@ -34,10 +34,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       setState(() {
-        _notificationsEnabled = prefs.getBool(SharedPreferencesKeys.notificationsEnabled) ?? true;
+        _notificationsEnabled =
+            prefs.getBool(SharedPreferencesKeys.notificationsEnabled) ?? true;
         _darkMode = prefs.getBool(SharedPreferencesKeys.darkMode) ?? false;
-        _language = prefs.getString(SharedPreferencesKeys.language) ?? 'English';
-        _analyticsEnabled = prefs.getBool(SharedPreferencesKeys.analyticsEnabled) ?? true;
+        _language =
+            prefs.getString(SharedPreferencesKeys.language) ?? 'English';
+        _analyticsEnabled =
+            prefs.getBool(SharedPreferencesKeys.analyticsEnabled) ?? true;
       });
     } catch (e) {
       debugPrint('Load settings error: $e');
@@ -51,10 +54,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     String vendorId = context.read<AuthService>().currentUser?.vendorId ?? '';
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(SharedPreferencesKeys.notificationsEnabled, _notificationsEnabled);
+      await prefs.setBool(
+          SharedPreferencesKeys.notificationsEnabled, _notificationsEnabled);
       await prefs.setBool(SharedPreferencesKeys.darkMode, _darkMode);
       await prefs.setString(SharedPreferencesKeys.language, _language);
-      await prefs.setBool(SharedPreferencesKeys.analyticsEnabled, _analyticsEnabled);
+      await prefs.setBool(
+          SharedPreferencesKeys.analyticsEnabled, _analyticsEnabled);
 
       // Update services
       if (_notificationsEnabled) {
@@ -136,6 +141,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(_language),
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: _showLanguageDialog,
+              ),
+            ],
+          ),
+          _buildSection(
+            title: 'Business Management',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.inventory_2),
+                title: const Text('Manage Products'),
+                subtitle: const Text('View and manage your product catalog'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () {
+                  Navigator.pushNamed(context, AppRoutes.productList);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.business_center),
+                title: const Text('Business Inventory Management'),
+                subtitle: const Text(
+                    'Manage all business inventory with bulk operations'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () {
+                  Navigator.pushNamed(
+                      context, AppRoutes.businessInventoryManagement);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.room_service),
+                title: const Text('Manage Services'),
+                subtitle: const Text('View and manage your service offerings'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () {
+                  Navigator.pushNamed(context, AppRoutes.serviceList);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.integration_instructions),
+                title: const Text('Integrations'),
+                subtitle:
+                    const Text('Connect with external platforms and services'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () {
+                  Navigator.pushNamed(context, AppRoutes.integrationManagement);
+                },
               ),
             ],
           ),

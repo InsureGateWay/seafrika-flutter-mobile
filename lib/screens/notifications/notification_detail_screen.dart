@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:vendor_app/config/theme.dart';
 import 'package:vendor_app/config/routes.dart';
 import 'package:vendor_app/models/notification.dart';
 import 'package:vendor_app/services/auth_service.dart';
@@ -37,7 +36,7 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
     try {
       final notification = await context
           .read<NotificationService>()
-          .fetchNotification(widget.notificationId,vendorId);
+          .fetchNotification(widget.notificationId, vendorId);
 
       if (!notification.isRead) {
         await context
@@ -304,7 +303,7 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
     try {
       await context
           .read<NotificationService>()
-          .deleteNotification(widget.notificationId,vendorId);
+          .deleteNotification(widget.notificationId, vendorId);
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
